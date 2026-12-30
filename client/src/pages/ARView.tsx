@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState } from "react";
 import Webcam from "react-webcam";
 import { useSettings } from "@/hooks/use-settings";
-import { Sliders, RefreshCw, AlertTriangle, VideoOff, Loader2 } from "lucide-react";
+import { Sliders, RefreshCw, AlertTriangle, VideoOff, Loader2, Sparkles } from "lucide-react";
 import logoImg from "@assets/logo_no_bg.png";
 import { useSubscription } from "@/hooks/use-subscription";
 import { Link } from "wouter";
@@ -9,6 +9,14 @@ import { initDetector, detectPoses, disposeDetector } from "@/lib/pose-detector"
 import { renderOverlay, renderDebugInfo, extractClothingColor } from "@/lib/overlay-renderer";
 import type { OverlayStyle } from "@/lib/overlay-renderer";
 import type { Pose } from "@/lib/pose-detector";
+import { OverlayGenerator, type GeneratorSnapshot } from "@/lib/overlay-generator";
+import { sampleHeadExposure } from "@/lib/head-exposure";
+import { keyedVideoFrame } from "@/lib/generated-assets";
+import {
+  overlayMetricsFromKeypoints,
+  quantizePalette,
+  type OverlayStyleId,
+} from "@shared/overlay";
 
 type PoseTrack = {
   id: number;
@@ -45,6 +53,7 @@ export default function ARView() {
   const [modelStatus, setModelStatus] = useState<"loading" | "ready" | "error">("loading");
   const [fps, setFps] = useState(0);
   const [personCount, setPersonCount] = useState(0);
+  const [studio, setStudio] = useState<GeneratorSnapshot | null>(null);
 
   const posesRef = useRef<Pose[]>([]);
   const poseIdsRef = useRef<number[]>([]);
@@ -53,10 +62,47 @@ export default function ARView() {
   const colorsRef = useRef<Map<number, [number, number, number]>>(new Map());
   const settingsRef = useRef(settings);
   const colorCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const generatorRef = useRef<OverlayGenerator | null>(null);
+  const exposureCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const exposureRef = useRef<Map<number, number>>(new Map());
+  const fadeRef = useRef<Map<number, { key: string; since: number }>>(new Map());
+  const focusTrackRef = useRef<number | null>(null);
 
   useEffect(() => {
     settingsRef.current = settings;
   }, [settings]);
+
+  useEffect(() => {
+    if (!settings) return;
+    const config = {
+      enabled: settings.generativeEnabled !== false,
+      style: (settings.overlayStyle || "hijab") as OverlayStyleId,
+      lingerMs: settings.gazeLingerMs ?? 800,
+    };
+    if (!generatorRef.current) {
+      generatorRef.current = new OverlayGenerator(config);
+    } else {
+      generatorRef.current.updateSettings(config);
+    }
+  }, [settings?.generativeEnabled, settings?.overlayStyle, settings?.gazeLingerMs, settings]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const snapshot = generatorRef.current?.snapshot();
+      if (!snapshot) return;
+      setStudio((prev) =>
+        prev &&
+        prev.ready === snapshot.ready &&
+        prev.generating === snapshot.generating &&
+        prev.hits === snapshot.hits &&
+        prev.provider === snapshot.provider &&
+        prev.lastEvent === snapshot.lastEvent
+          ? prev
+          : snapshot
+      );
+    }, 1500);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (subscriptionLoading || subscriptionError || !subscription?.isActive) return;
@@ -85,9 +131,13 @@ export default function ARView() {
     let detectionTimer: ReturnType<typeof setTimeout>;
     let frameCount = 0;
     let lastFpsTime = Date.now();
+    let detectionCycle = 0;
 
     if (!colorCanvasRef.current) {
       colorCanvasRef.current = document.createElement("canvas");
+    }
+    if (!exposureCanvasRef.current) {
+      exposureCanvasRef.current = document.createElement("canvas");
     }
 
     const getVideo = (): HTMLVideoElement | null => {
@@ -152,6 +202,54 @@ export default function ARView() {
             colorsRef.current.forEach((_, key) => {
               if (!activeTrackIds.has(key)) colorsRef.current.delete(key);
             });
+
+            // --- Generative overlay triggers (never per frame) ---------------
+            detectionCycle++;
+            const now = performance.now();
+            const frameCenterX = video.videoWidth / 2;
+            const frameCenterY = video.videoHeight / 2;
+            const generator = generatorRef.current;
+            const focus: { id: number | null; distance: number } = {
+              id: null,
+              distance: Number.POSITIVE_INFINITY,
+            };
+
+            currentTracks.forEach((track) => {
+              if (detectionCycle % 5 === 1 || !exposureRef.current.has(track.id)) {
+                exposureRef.current.set(
+                  track.id,
+                  sampleHeadExposure(video, track.pose.keypoints, exposureCanvasRef.current!)
+                );
+              }
+
+              const center = getPoseCenter(track.pose);
+              const distance = center
+                ? Math.hypot(center.x - frameCenterX, center.y - frameCenterY)
+                : Number.POSITIVE_INFINITY;
+              const gaze = distance < video.videoWidth * 0.22;
+              if (gaze && distance < focus.distance) {
+                focus.id = track.id;
+                focus.distance = distance;
+              }
+
+              generator?.observe({
+                trackId: track.id,
+                metrics: overlayMetricsFromKeypoints(
+                  track.pose.keypoints,
+                  video.videoWidth,
+                  exposureRef.current.get(track.id) ?? 0
+                ),
+                palette: quantizePalette(colorsRef.current.get(track.id) ?? [80, 130, 115]),
+                gaze,
+                now,
+              });
+            });
+
+            focusTrackRef.current = focus.id;
+            generator?.prune(activeTrackIds, now);
+            exposureRef.current.forEach((_, key) => {
+              if (!activeTrackIds.has(key)) exposureRef.current.delete(key);
+            });
           } catch {}
         } else {
           await new Promise((r) => { detectionTimer = setTimeout(r, 100); });
@@ -179,9 +277,29 @@ export default function ARView() {
           const modestyLevel = s?.modestyLevel || "medium";
           const poses = posesRef.current;
 
+          const generator = generatorRef.current;
+          const renderTime = performance.now();
+
           poses.forEach((pose, i) => {
-            const color = colorsRef.current.get(poseIdsRef.current[i]) || [80, 130, 115];
-            renderOverlay(ctx, pose, style, color, modestyLevel);
+            const trackId = poseIdsRef.current[i];
+            const color = colorsRef.current.get(trackId) || [80, 130, 115];
+
+            let generated: { source: CanvasImageSource; alpha: number } | null = null;
+            const handle = generator?.handleFor(trackId) ?? null;
+            if (handle) {
+              const source =
+                handle.matte === "chroma" ? keyedVideoFrame(handle, renderTime) : handle.source;
+              if (source) {
+                const fade = fadeRef.current.get(trackId);
+                const since = fade && fade.key === handle.key ? fade.since : renderTime;
+                if (!fade || fade.key !== handle.key) {
+                  fadeRef.current.set(trackId, { key: handle.key, since: renderTime });
+                }
+                generated = { source, alpha: Math.min(1, (renderTime - since) / 300) };
+              }
+            }
+
+            renderOverlay(ctx, pose, style, color, modestyLevel, generated);
             if (s?.showDebug) {
               renderDebugInfo(ctx, pose, i, 0);
             }
@@ -193,6 +311,7 @@ export default function ARView() {
             setFps(frameCount);
             frameCount = 0;
             lastFpsTime = now;
+
           }
         }
       }
@@ -316,7 +435,26 @@ export default function ARView() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {settings?.generativeEnabled !== false && (
+            <div className="bg-black/40 backdrop-blur-md border border-white/10 rounded-full px-3 py-1 flex items-center gap-2">
+              <Sparkles
+                className={`w-3.5 h-3.5 ${studio?.generating ? "text-amber-300 animate-pulse" : "text-emerald-300"}`}
+              />
+              <span className="text-white text-[10px] font-mono tracking-wider" data-testid="text-generative-status">
+                {studio?.generating
+                  ? "GENERATING"
+                  : studio?.provider === "wan"
+                    ? "WAN 2.2"
+                    : "STUDIO"}
+              </span>
+              {studio && studio.ready > 0 && (
+                <span className="text-white/40 text-[10px] font-mono" data-testid="text-generative-cached">
+                  {studio.ready} CACHED
+                </span>
+              )}
+            </div>
+          )}
           <div className="bg-black/40 backdrop-blur-md border border-white/10 rounded-full px-3 py-1 flex items-center gap-2">
             <img src={logoImg} alt="" className="w-4 h-4 object-contain" />
             <span className="text-white text-xs font-medium" data-testid="text-modesty-level">
@@ -365,6 +503,21 @@ export default function ARView() {
             </div>
             <span className="text-[10px] text-white/60 font-mono tracking-wider">TUNE</span>
           </Link>
+
+          <button
+            className="flex flex-col items-center gap-2 group disabled:opacity-40"
+            disabled={settings?.generativeEnabled === false}
+            onClick={() => {
+              const trackId = focusTrackRef.current;
+              if (trackId !== null) generatorRef.current?.enhance(trackId);
+            }}
+            data-testid="button-enhance"
+          >
+            <div className="w-12 h-12 rounded-full bg-white/10 backdrop-blur-md border border-white/20 flex items-center justify-center text-white group-hover:bg-primary group-hover:border-primary transition-all">
+              <Sparkles className="w-5 h-5" />
+            </div>
+            <span className="text-[10px] text-white/60 font-mono tracking-wider">ENHANCE</span>
+          </button>
 
           <button
             className="flex flex-col items-center gap-2 group"

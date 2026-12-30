@@ -341,12 +341,64 @@ function drawBodyCover(
   }
 }
 
+// --- Generated overlay compositing -------------------------------------------
+// Generated assets are authored on a 240x260 canvas whose anchor (the head
+// centre between the ears) sits at (120, 100) for a 116 px reference ear span.
+// See server/overlay/studio.ts for the matching generator contract.
+
+export interface GeneratedHeadOverlay {
+  source: CanvasImageSource;
+  alpha: number;
+}
+
+const GENERATED_SPRITE_WIDTH = 240;
+const GENERATED_SPRITE_HEIGHT = 260;
+const GENERATED_ANCHOR_X = 120;
+const GENERATED_ANCHOR_Y = 100;
+const GENERATED_HEAD_REFERENCE = 116;
+
+export function renderGeneratedHead(
+  ctx: CanvasRenderingContext2D,
+  keypoints: Keypoint[],
+  source: CanvasImageSource,
+  alpha = 1
+): boolean {
+  const nose = kp(keypoints, 'nose');
+  const le = kp(keypoints, 'left_ear');
+  const re = kp(keypoints, 'right_ear');
+  const ley = kp(keypoints, 'left_eye');
+  const rey = kp(keypoints, 'right_eye');
+
+  const headWidth = le && re ? dist(le, re) : ley && rey ? dist(ley, rey) * 2.8 : 0;
+  if (!nose || headWidth < 8) return false;
+
+  const center = le && re ? mid(le, re) : { x: nose.x, y: nose.y };
+  const rotation = ley && rey ? angle(ley, rey) : 0;
+  const scale = headWidth / GENERATED_HEAD_REFERENCE;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  ctx.translate(center.x, center.y);
+  ctx.rotate(rotation);
+  ctx.scale(scale, scale);
+  ctx.drawImage(
+    source,
+    -GENERATED_ANCHOR_X,
+    -GENERATED_ANCHOR_Y,
+    GENERATED_SPRITE_WIDTH,
+    GENERATED_SPRITE_HEIGHT
+  );
+  ctx.restore();
+  return true;
+}
+
 export function renderOverlay(
   ctx: CanvasRenderingContext2D,
   pose: Pose,
   style: OverlayStyle,
   color: [number, number, number],
-  modestyLevel: string
+  modestyLevel: string,
+  generatedHead?: GeneratedHeadOverlay | null
 ) {
   const kps = pose.keypoints;
 
@@ -354,45 +406,54 @@ export function renderOverlay(
   ctx.shadowColor = makeColor(darken(color, 0.3), 0.3);
   ctx.shadowBlur = 12;
 
+  const generated = Boolean(
+    generatedHead?.source &&
+      renderGeneratedHead(ctx, kps, generatedHead.source, generatedHead.alpha)
+  );
+
   switch (style) {
     case 'hijab':
-      drawHeadCover(ctx, kps, color, 1.25, true);
+      if (!generated) drawHeadCover(ctx, kps, color, 1.25, true);
       drawDrapeTorso(ctx, kps, color, 'shoulders');
       break;
 
     case 'shayla':
-      drawHeadCover(ctx, kps, color, 1.2, true);
+      if (!generated) drawHeadCover(ctx, kps, color, 1.2, true);
       drawDrapeTorso(ctx, kps, color, 'chest');
       break;
 
     case 'khimar':
-      drawHeadCover(ctx, kps, color, 1.35, true);
+      if (!generated) drawHeadCover(ctx, kps, color, 1.35, true);
       drawDrapeTorso(ctx, kps, color, 'waist');
       break;
 
     case 'niqab':
-      drawHeadCover(ctx, kps, color, 1.3, true);
-      drawFaceVeil(ctx, kps, color, false);
+      if (!generated) {
+        drawHeadCover(ctx, kps, color, 1.3, true);
+        drawFaceVeil(ctx, kps, color, false);
+      }
       drawDrapeTorso(ctx, kps, color, 'shoulders');
       break;
 
     case 'al-amira':
-      drawHeadCover(ctx, kps, color, 1.1, true);
+      if (!generated) drawHeadCover(ctx, kps, color, 1.1, true);
       break;
 
     case 'turban':
-      drawHeadCover(ctx, kps, color, 1.05, false);
+      if (!generated) drawHeadCover(ctx, kps, color, 1.05, false);
       break;
 
     case 'privacy-mask':
-      drawHeadCover(ctx, kps, color, 1.3, true);
-      drawFaceVeil(ctx, kps, color, true);
+      if (!generated) {
+        drawHeadCover(ctx, kps, color, 1.3, true);
+        drawFaceVeil(ctx, kps, color, true);
+      }
       drawDrapeTorso(ctx, kps, color, 'shoulders');
       break;
 
     case 'loose-fit':
       drawBodyCover(ctx, kps, color);
-      if (modestyLevel === 'high') {
+      if (!generated && modestyLevel === 'high') {
         drawHeadCover(ctx, kps, color, 1.25, true);
       }
       break;
