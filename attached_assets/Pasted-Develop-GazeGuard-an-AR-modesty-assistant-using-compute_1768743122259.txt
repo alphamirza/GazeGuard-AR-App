@@ -1,0 +1,62 @@
+Develop "GazeGuard," an AR modesty assistant using computer vision and generative AI. GazeGuard; is a real-time, privacy-first augmented reality application designed to assist users in maintaining visual modesty through AI-generated AR overlays. The app will run on AR glasses (with a smartphone MVP pathway) and use on-device computer vision, semantic segmentation, lightweight neural networks, and generative AI models to dynamically overlay modest attire on detected individuals within the user’s field of view.
+
+Core Technical Requirements:
+1. Platform:
+   · Primary: Standalone AR glasses (stereoscopic cameras, IMU, AR display)
+   · Fallback: iOS/Android smartphone (camera feed + basic AR rendering)
+2. Perception Layer (Real-Time CV):
+   · Person detection & tracking within 30m range, 180° frontal FOV
+   · Semantic segmentation to separate clothing from skin and extract garment contours
+   · RGB color palette extraction from segmented clothing regions
+3. AI/ML Layer:
+   · Lightweight on-device classifier trained on “modest” vs. “non-modest” attire
+   · Generative model (GAN/Stable Diffusion) to create photorealistic overlays (niqab/hijab styles)
+   · Inputs to generative model:
+     · Extracted color palette
+     · User-selected style preference
+     · Real-time pose & motion data of subject
+4. AR Rendering Engine:
+   · Overlay anchored to tracked person with correct occlusion, perspective, and lighting
+   · Real-time rendering at ≥30 FPS
+5. User Configuration:
+   · Adjustable modesty threshold (skin exposure, garment tightness)
+   · Style selection (hijab/niqab type, draping style)
+   · Operational range/angle settings
+6. Privacy & Ethics:
+   · All processing on-device; no data transmitted or stored externally
+   · No alteration of others’ appearance in physical reality
+   · Transparent user guidelines emphasizing personal spiritual use only
+
+Tech Stack:
+- Frontend: React Native (for cross-platform MVP) / Unity (for AR glasses target)
+- Backend: On-device only; no cloud processing
+- AI/ML: TensorFlow Lite or Alibaba's Wan 2.2 Animate or PyTorch Mobile for real-time classification
+- Generative Model: Stable Diffusion Lite or lightweight GAN for overlay generation
+- Computer Vision: MediaPipe or OpenCV for person detection, segmentation, and tracking
+- AR: ARCore (Android) / ARKit (iOS) for smartphone MVP; eventual port to AR glasses SDK
+
+Key Features to Implement:
+1. Real-time person detection and semantic segmentation (clothing vs. skin)
+2. Color palette extraction from clothing region
+3. On-device classification of attire based on modesty threshold (configurable)
+4. Generative overlay creation based on extracted colors, user style choice, and subject pose
+5. AR overlay rendering anchored to detected person with perspective correction
+6. User settings panel for modesty sensitivity, overlay style, and operational range
+
+Constraints:
+- All processing must occur on-device
+- MVP should run smoothly on flagship smartphones (60 FPS target)
+- Privacy-by-design: no external data transmission
+- Support offline functionality
+
+Deliverables:
+- Working prototype with camera feed processing
+- Basic UI for configuration
+- Sample generative overlay (static image integration first, then dynamic)
+- Documentation on model training data requirements and ethical use guidelines
+---
+Additional Notes:
+· Prioritize a privacy-first architecture with no external API calls for CV/AI.
+· Use quantized models to ensure performance on edge devices.
+· The generative overlay must be context-aware (color matching, motion-aware).
+· Include a 7-day free trial mechanism in the subscription logic (SaaS model).

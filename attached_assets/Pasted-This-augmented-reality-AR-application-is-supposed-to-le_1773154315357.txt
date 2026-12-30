@@ -1,0 +1,33 @@
+This augmented reality (AR) application is supposed to leverage real-time computer vision and generative AR overlays to dynamically apply user-selected modest attire to individuals within the device's field of view, based on configurable personal and religious preferences, but eventually it is not applying any overlay, you haven’t integrated the system with any of the AI/ML like TensorFlow Lite or PyTorch Mobile for real-time classification and Generative Model like Alibaba's Wan 2.2 Animate, Stable Diffusion Lite or lightweight GAN for overlay generation. For the Computer Vision, use MediaPipe or OpenCV for person detection, segmentation, and tracking, as I have set at the prompt Tech Stack section. 
+
+Key Features to Implement:
+1. Real-time person detection and semantic segmentation (clothing vs. skin)
+2. Color palette extraction from clothing region
+3. On-device classification of attire based on modesty threshold (configurable)
+4. Generative overlay creation based on extracted colors, user style choice, and subject pose
+5. AR overlay rendering anchored to detected person with perspective correction
+
+- At the Visual style section, add these 5 styles too:
+i. Shayla
+ii. Khimar
+iii. Niqab
+iv. Al Amira
+v. Turban
+- Make sure each style Color-match to a seen- woman's existing clothing.
+
+Below is a description of the Garment styles to be included At the Visual style section. These garments’ styles vary in coverage, cultural origin, and style, reflecting a diversity of personal and regional interpretations of Islamic modesty.
+The following table breaks down the key characteristics of each style.
+
+Garment/Style	Description	Coverage & Key Features	Typical Context
+Shayla	A long, rectangular scarf wrapped around the head and secured at the shoulders	Covers hair and neck; face remains visible. Often provides a loose, flowing look	Popular in Gulf countries and the West.
+Khimar	A cape-like garment that wraps around the head, hanging down to cover the hair, neck, and shoulders fully	Covers hair, neck, and shoulders; face remains visible. Length can extend to the waist or lower for more coverage.	Common in North Africa and the Arab world.
+Niqab	A face veil worn with a headscarf, covering the face while leaving the eye area visible.	Covers all of the face except the eyes; often worn with an additional headscarf and loose body covering like an abaya.	Common in the Arabian Peninsula and South Asia.
+Al-Amira	A two-piece veil consisting of a close-fitting cap and a tube-like scarf worn over it.	Covers hair and neck; face remains visible. Known for its ease of wear, secure fit, and neat, clean lines.	Popular worldwide as a practical, everyday choice.
+Turban	A style where a scarf is wrapped around the head, often leaving the neck and shoulders partially exposed or covered by a separate undercap.	Primarily covers the hair; style can vary. Sometimes referred to as "imama" style.	Worn in various regions, including Southeast Asia and parts of Africa, often as a fashion-forward style
+Soft Veil	This is a descriptive term rather than a specific garment. It refers to any headscarf that drapes softly.	Varies, but implies a non-structured, often lightweight fabric. 
+	Worn anywhere, often chosen for its comfort and flowing aesthetic.
+Privacy Mask	A face covering that provides a higher level of coverage, similar to a niqab but may refer to more modern or specific designs.	Covers the face, with some styles including a sheer layer over the eyes for full coverage.	Worn by women who prefer a deeper level of modesty; may also be used for medical or practical privacy.
+
+Loose Fit	Refers to the principle of modest clothing, not a single garment. It describes clothing (like an abaya or jilbab) that is not body-hugging .	Loose-fitting robes, dresses, or coats that conceal the shape of the body, often worn over regular clothes.	A fundamental requirement of Islamic modest dress, worn by women worldwide
+
+
