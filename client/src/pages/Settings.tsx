@@ -4,6 +4,7 @@ import { Loader2, Eye, Sliders } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { STYLE_CONFIGS } from "@/lib/overlay-renderer";
 import type { OverlayStyle } from "@/lib/overlay-renderer";
+import { GenerativeStudioCard } from "@/components/GenerativeStudioCard";
 import logoImg from "@assets/logo_no_bg.png";
 
 export default function Settings() {
@@ -152,6 +153,8 @@ export default function Settings() {
           ))}
         </div>
       </section>
+
+      <GenerativeStudioCard settings={settings} updateSettings={updateSettings} />
 
       <section className="glass-card flex items-center justify-between p-4 rounded-xl">
          <div>

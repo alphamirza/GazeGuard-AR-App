@@ -8,6 +8,12 @@ import { z } from "zod";
 
 const SALT_ROUNDS = 12;
 
+// The sandbox preview terminates TLS upstream without forwarding
+// X-Forwarded-Proto, so express-session never sees a secure request and would
+// refuse to issue the session cookie at all. Only the flag-gated sandbox run
+// relaxes the flag; every other environment keeps a secure-only cookie.
+const PREVIEW_MODE = process.env.BASE44_PREVIEW_MODE === "1";
+
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000;
   const pgStore = connectPg(session);
@@ -24,7 +30,7 @@ export function getSession() {
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: true,
+      secure: !PREVIEW_MODE,
       sameSite: "lax",
       maxAge: sessionTtl,
     },

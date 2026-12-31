@@ -1,11 +1,12 @@
 import type { Express } from "express";
 import type { Server } from "http";
 import { storage } from "./storage";
-import { api } from "@shared/routes";
+import { api, overlayRequestSchema } from "@shared/routes";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import { setupAuth, registerAuthRoutes, isAuthenticated } from "./replit_integrations/auth";
 import { authStorage } from "./replit_integrations/auth/storage";
+import { listOverlays, readOverlay, requestOverlay } from "./overlay/service";
 
 const SALT_ROUNDS = 12;
 
@@ -77,6 +78,33 @@ export async function registerRoutes(
       console.error("Subscription cancel error:", err);
       res.status(500).json({ message: "Failed to cancel subscription" });
     }
+  });
+
+  // === GENERATIVE OVERLAYS ===
+  // Cache-first: the same pose signature + style + palette is generated once and
+  // replayed instantly afterwards. Only quantised pose numbers are accepted.
+  app.post(api.overlay.generate.path, isAuthenticated, async (req: any, res) => {
+    try {
+      const input = overlayRequestSchema.parse(req.body);
+      const asset = await requestOverlay(input);
+      res.json(asset);
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({ message: err.errors[0].message });
+      }
+      console.error("Overlay generation error:", err);
+      res.status(500).json({ message: "Failed to prepare overlay" });
+    }
+  });
+
+  app.get(api.overlay.asset.path, isAuthenticated, async (req: any, res) => {
+    const asset = await readOverlay(req.params.cacheKey);
+    if (!asset) return res.status(404).json({ message: "Overlay not found" });
+    res.json(asset);
+  });
+
+  app.get(api.overlay.library.path, isAuthenticated, async (_req: any, res) => {
+    res.json(await listOverlays(24));
   });
 
   // === PROFILE ===

@@ -2,11 +2,14 @@ import { db } from "./db";
 import {
   userSettings,
   subscriptions,
+  overlayAssets,
   type UserSettings,
   type Subscription,
   type UpdateSettingsRequest,
+  type OverlayAsset,
+  type InsertOverlayAsset,
 } from "@shared/schema";
-import { eq } from "drizzle-orm";
+import { eq, desc, sql } from "drizzle-orm";
 
 export interface IStorage {
   getUserSettings(userId: string): Promise<UserSettings | undefined>;
@@ -16,6 +19,12 @@ export interface IStorage {
   createTrialSubscription(userId: string): Promise<Subscription>;
   activateSubscription(userId: string, plan: "monthly" | "yearly"): Promise<Subscription>;
   cancelSubscription(userId: string): Promise<Subscription>;
+  getOverlayAsset(cacheKey: string): Promise<OverlayAsset | undefined>;
+  createOverlayAsset(values: InsertOverlayAsset): Promise<OverlayAsset>;
+  updateOverlayAsset(cacheKey: string, updates: Partial<InsertOverlayAsset>): Promise<OverlayAsset | undefined>;
+  incrementOverlayHits(cacheKey: string): Promise<void>;
+  listOverlayAssets(limit: number): Promise<OverlayAsset[]>;
+  overlayAssetTotals(): Promise<{ ready: number; hits: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -133,6 +142,62 @@ export class DatabaseStorage implements IStorage {
       .where(eq(subscriptions.userId, userId))
       .returning();
     return sub;
+  }
+
+  async getOverlayAsset(cacheKey: string): Promise<OverlayAsset | undefined> {
+    const [asset] = await db.select().from(overlayAssets).where(eq(overlayAssets.cacheKey, cacheKey));
+    return asset;
+  }
+
+  async createOverlayAsset(values: InsertOverlayAsset): Promise<OverlayAsset> {
+    const [created] = await db
+      .insert(overlayAssets)
+      .values(values)
+      .onConflictDoNothing({ target: overlayAssets.cacheKey })
+      .returning();
+    if (created) return created;
+    const existing = await this.getOverlayAsset(values.cacheKey);
+    return existing!;
+  }
+
+  async updateOverlayAsset(
+    cacheKey: string,
+    updates: Partial<InsertOverlayAsset>,
+  ): Promise<OverlayAsset | undefined> {
+    const [updated] = await db
+      .update(overlayAssets)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(overlayAssets.cacheKey, cacheKey))
+      .returning();
+    return updated;
+  }
+
+  async incrementOverlayHits(cacheKey: string): Promise<void> {
+    await db
+      .update(overlayAssets)
+      .set({ hits: sql`${overlayAssets.hits} + 1` })
+      .where(eq(overlayAssets.cacheKey, cacheKey));
+  }
+
+  async listOverlayAssets(limit: number): Promise<OverlayAsset[]> {
+    return db
+      .select()
+      .from(overlayAssets)
+      .orderBy(desc(overlayAssets.updatedAt))
+      .limit(limit);
+  }
+
+  async overlayAssetTotals(): Promise<{ ready: number; hits: number }> {
+    const [totals] = await db
+      .select({
+        ready: sql<number>`count(*) filter (where ${overlayAssets.status} = 'ready')`,
+        hits: sql<number>`coalesce(sum(${overlayAssets.hits}), 0)`,
+      })
+      .from(overlayAssets);
+    return {
+      ready: Number(totals?.ready ?? 0),
+      hits: Number(totals?.hits ?? 0),
+    };
   }
 }
 

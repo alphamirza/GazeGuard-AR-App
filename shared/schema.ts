@@ -3,8 +3,10 @@ import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { users } from "./models/auth";
 import { relations } from "drizzle-orm";
+import type { OverlaySignature } from "./overlay";
 
 export * from "./models/auth";
+export * from "./overlay";
 
 // === TABLE DEFINITIONS ===
 
@@ -26,6 +28,28 @@ export const userSettings = pgTable("user_settings", {
   overlayStyle: text("overlay_style").default("hijab"), // hijab, niqab, loose-fit
   sensitivity: integer("sensitivity").default(50), // 0-100
   showDebug: boolean("show_debug").default(false),
+  generativeEnabled: boolean("generative_enabled").default(true),
+  gazeLingerMs: integer("gaze_linger_ms").default(800), // 100-2000
+});
+
+// Generated modest-styling overlays, keyed by a pose signature so the same
+// head pose + style + palette is generated once and replayed from cache.
+export const overlayAssets = pgTable("overlay_assets", {
+  id: serial("id").primaryKey(),
+  cacheKey: text("cache_key").notNull().unique(),
+  style: text("style").notNull(),
+  palette: text("palette").notNull(),
+  quality: text("quality").notNull().default("draft"),
+  signature: jsonb("signature").$type<OverlaySignature>().notNull(),
+  status: text("status").notNull().default("generating"),
+  provider: text("provider").notNull().default("studio"),
+  kind: text("kind").notNull().default("sprite"),
+  asset: text("asset").notNull().default(""),
+  matte: text("matte"),
+  upgradePending: boolean("upgrade_pending").notNull().default(false),
+  hits: integer("hits").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 // === RELATIONS ===
@@ -64,6 +88,8 @@ export const insertUserSettingsSchema = createInsertSchema(userSettings).omit({ 
 
 export type Subscription = typeof subscriptions.$inferSelect;
 export type UserSettings = typeof userSettings.$inferSelect;
+export type OverlayAsset = typeof overlayAssets.$inferSelect;
+export type InsertOverlayAsset = typeof overlayAssets.$inferInsert;
 
 export type UpdateSettingsRequest = Partial<z.infer<typeof insertUserSettingsSchema>>;
 export type SettingsResponse = UserSettings;
